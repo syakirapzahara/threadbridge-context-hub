@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, FileUp, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  FileUp,
+  Sparkles,
+} from "lucide-react";
 import { CategoryBadge } from "../../shared/components/Badges";
 import type {
   Contribution,
@@ -19,6 +25,7 @@ interface IngestViewProps {
     sourcePlatform: SourcePlatform,
     title?: string
   ) => Promise<IngestResult>;
+  onOpenMemoryBoard: () => void;
 }
 
 const PLATFORMS: Array<{ value: SourcePlatform; label: string }> = [
@@ -28,10 +35,47 @@ const PLATFORMS: Array<{ value: SourcePlatform; label: string }> = [
   { value: "manual", label: "Manual Notes" },
 ];
 
+const SAMPLE_PRESETS: Array<{
+  label: string;
+  platform: SourcePlatform;
+  title: string;
+  content: string;
+}> = [
+  {
+    label: "1. ChatGPT: Initial Architecture",
+    platform: "chatgpt",
+    title: "Backend stack & auth discussion",
+    content:
+      "User: Kita diputuskan menggunakan FastAPI dan database PostgreSQL untuk API utama.\n" +
+      "Assistant: Pilihan bagus. SQLAlchemy 2.0 sangat cocok untuk struktur Repository-Service.\n" +
+      "User: Pastikan selalu gunakan validasi Pydantic v2 untuk semua request payload.\n" +
+      "User: TODO: buat endpoint refresh token dan rate limiter untuk login.",
+  },
+  {
+    label: "2. Claude: Switch DB (Triggers Conflict)",
+    platform: "claude",
+    title: "Switch database to SQLite for local portability",
+    content:
+      "User: Supaya gampang dijalankan lokal tanpa install server tambahan, kita pindah dari PostgreSQL ke SQLite.\n" +
+      "Assistant: Siap, pastikan PRAGMA foreign_keys=ON diaktifkan pada koneksi SQLite.\n" +
+      "User: TODO: tambahkan unit test pytest dengan SQLite in-memory.",
+  },
+  {
+    label: "3. Gemini: UI Preferences & Tasks",
+    platform: "gemini",
+    title: "Frontend design & export checklist",
+    content:
+      "User: Hindari gradien neon dan emoji berlebihan di antarmuka pengguna.\n" +
+      "User: Kita gunakan React dengan TypeScript dan Tailwind CSS untuk frontend.\n" +
+      "User: TODO: tambahkan tombol ekspor laporan dalam format Markdown, JSON, dan Excel.",
+  },
+];
+
 export function IngestView({
   contributions,
   onIngestText,
   onUploadFile,
+  onOpenMemoryBoard,
 }: IngestViewProps) {
   const [platform, setPlatform] = useState<SourcePlatform>("chatgpt");
   const [title, setTitle] = useState("");
@@ -39,6 +83,13 @@ export function IngestView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<IngestResult | null>(null);
+
+  function applyPreset(preset: (typeof SAMPLE_PRESETS)[number]) {
+    setPlatform(preset.platform);
+    setTitle(preset.title);
+    setRawContent(preset.content);
+    setError(null);
+  }
 
   async function handleSubmitText(e: React.FormEvent) {
     e.preventDefault();
@@ -107,6 +158,25 @@ export function IngestView({
             </label>
           </div>
 
+          {/* One-click realistic presets */}
+          <div className="mb-3 rounded border border-zinc-200/80 bg-zinc-50 p-2">
+            <div className="mb-1.5 text-[11px] font-medium text-zinc-500">
+              Quick-fill a realistic cross-AI conversation:
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {SAMPLE_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => applyPreset(preset)}
+                  className="rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:border-zinc-400 hover:text-zinc-900"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <select
               value={platform}
@@ -135,7 +205,7 @@ export function IngestView({
             placeholder={
               "User: Kita diputuskan pindah dari MySQL ke SQL Server.\nAssistant: Baik, SQLAlchemy mendukung SQL Server.\nUser: Hindari warna gradien neon di UI.\nUser: TODO: tambahkan endpoint export Excel."
             }
-            rows={10}
+            rows={9}
             required
             className="mt-2.5 w-full rounded border border-zinc-200 bg-zinc-50/50 p-2.5 font-mono text-xs leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none"
           />
@@ -204,6 +274,15 @@ export function IngestView({
                 </div>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenMemoryBoard}
+              className="mt-2.5 inline-flex w-full items-center justify-center gap-1 rounded border border-zinc-200 bg-zinc-50 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100"
+            >
+              Inspect in Memory Board
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
 

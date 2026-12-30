@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Download, Sparkles } from "lucide-react";
+import { Check, Copy, Download, Pin, Sparkles } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { CategoryBadge } from "../../shared/components/Badges";
 import type { HandoffPack } from "../../shared/types/api";
@@ -9,6 +9,12 @@ interface HandoffViewProps {
   history: HandoffPack[];
   onGenerate: (query: string, topK: number) => Promise<HandoffPack>;
 }
+
+const QUICK_GOALS = [
+  "Continue backend database migration & API endpoints",
+  "Review UI constraints and pending frontend tasks",
+  "Summarize active technical decisions for a new AI session",
+];
 
 export function HandoffView({
   workspaceId,
@@ -46,6 +52,21 @@ export function HandoffView({
     setTimeout(() => setCopied(false), 1800);
   }
 
+  const compressionRatio =
+    activePack && activePack.raw_context_tokens > 0
+      ? Math.min(
+          100,
+          Math.max(
+            6,
+            Math.round(
+              (activePack.handoff_tokens /
+                Math.max(activePack.raw_context_tokens, activePack.handoff_tokens)) *
+                100
+            )
+          )
+        )
+      : 100;
+
   return (
     <div className="space-y-3">
       {/* Query bar */}
@@ -59,7 +80,7 @@ export function HandoffView({
               Generate 1-Click Handoff Context Pack
             </h2>
             <p className="text-[11.5px] text-zinc-500">
-              Retrieve only the most relevant active memories via TF-IDF and compile a token-efficient prompt for any AI.
+              TF-IDF retrieves only the most relevant active memories (excluding superseded ones) and compiles a compact prompt.
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -103,6 +124,21 @@ export function HandoffView({
             {loading ? "Retrieving..." : "Build Handoff"}
           </button>
         </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-zinc-400">Try:</span>
+          {QUICK_GOALS.map((goal) => (
+            <button
+              key={goal}
+              type="button"
+              onClick={() => setQuery(goal)}
+              className="rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 hover:border-zinc-400 hover:bg-white hover:text-zinc-900"
+            >
+              {goal}
+            </button>
+          ))}
+        </div>
+
         {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
       </form>
 
@@ -111,19 +147,43 @@ export function HandoffView({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           {/* Prompt output */}
           <div className="rounded-md border border-zinc-200 bg-white p-3.5 lg:col-span-3">
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                <span className="rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-zinc-600">
-                  Raw: {activePack.raw_context_tokens} tok
+            {/* Visual Token Compression Bar */}
+            <div className="mb-3 rounded border border-zinc-200 bg-zinc-50/70 p-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-medium text-zinc-700">
+                  Context Compression (Raw Chat Logs vs Handoff Pack)
                 </span>
-                <span className="rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-zinc-900">
-                  Pack: {activePack.handoff_tokens} tok
-                </span>
-                <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+                <span className="font-mono font-semibold text-emerald-700">
                   Saved {activePack.saved_percentage}% ({activePack.tokens_saved} tok)
                 </span>
               </div>
+              <div className="mt-2 space-y-1.5 font-mono text-[10.5px]">
+                <div>
+                  <div className="mb-0.5 flex justify-between text-zinc-500">
+                    <span>Raw Context</span>
+                    <span>{activePack.raw_context_tokens} tok</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-zinc-300" />
+                </div>
+                <div>
+                  <div className="mb-0.5 flex justify-between text-zinc-900">
+                    <span>Compressed Handoff Pack</span>
+                    <span>{activePack.handoff_tokens} tok</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200">
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all"
+                      style={{ width: `${compressionRatio}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
 
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold text-zinc-900">
+                Ready-to-Paste Prompt (ChatGPT / Claude / Gemini)
+              </span>
               <button
                 type="button"
                 onClick={handleCopy}
@@ -137,13 +197,13 @@ export function HandoffView({
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" />
-                    Copy Prompt
+                    Copy 1-Click Prompt
                   </>
                 )}
               </button>
             </div>
 
-            <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded border border-zinc-200 bg-zinc-50 p-3 font-mono text-[11.5px] leading-relaxed text-zinc-800">
+            <pre className="max-h-[400px] overflow-auto whitespace-pre-wrap rounded border border-zinc-200 bg-zinc-50 p-3 font-mono text-[11.5px] leading-relaxed text-zinc-800">
               {activePack.generated_prompt}
             </pre>
           </div>
@@ -152,11 +212,17 @@ export function HandoffView({
           <div className="space-y-3 lg:col-span-2">
             <div className="rounded-md border border-zinc-200 bg-white p-3">
               <h3 className="text-xs font-semibold text-zinc-900">
-                Retrieved Memories ({activePack.selected_memories.length || activePack.selected_memory_ids.length})
+                Why These Cards Were Selected (
+                {activePack.selected_memories.length ||
+                  activePack.selected_memory_ids.length}
+                )
               </h3>
               {activePack.selected_memories.length === 0 ? (
                 <p className="mt-2 text-xs text-zinc-400">
-                  Selected IDs: {activePack.selected_memory_ids.map((id) => `#${id}`).join(", ") || "None"}
+                  Selected IDs:{" "}
+                  {activePack.selected_memory_ids
+                    .map((id) => `#${id}`)
+                    .join(", ") || "None"}
                 </p>
               ) : (
                 <div className="mt-2 space-y-2">
@@ -166,9 +232,14 @@ export function HandoffView({
                       className="rounded border border-zinc-100 bg-zinc-50 p-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <CategoryBadge category={item.memory.category} />
+                        <div className="flex items-center gap-1.5">
+                          <CategoryBadge category={item.memory.category} />
+                          {item.memory.is_pinned && (
+                            <Pin className="h-3 w-3 text-zinc-700" />
+                          )}
+                        </div>
                         <span className="font-mono text-[10.5px] text-zinc-500">
-                          score {item.relevance_score.toFixed(2)}
+                          TF-IDF {item.relevance_score.toFixed(2)}
                         </span>
                       </div>
                       <p className="mt-1 text-xs font-medium text-zinc-800">
@@ -193,7 +264,9 @@ export function HandoffView({
                         onClick={() => setActivePack(pack)}
                         className="flex w-full items-center justify-between gap-2 text-left text-xs hover:text-zinc-900"
                       >
-                        <span className="truncate text-zinc-700">{pack.query}</span>
+                        <span className="truncate text-zinc-700">
+                          {pack.query}
+                        </span>
                         <span className="shrink-0 font-mono text-[10.5px] text-emerald-700">
                           -{pack.saved_percentage}%
                         </span>

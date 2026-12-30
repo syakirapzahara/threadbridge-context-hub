@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   FileInput,
   Kanban,
+  LayoutDashboard,
   MessageSquare,
   SendToBack,
 } from "lucide-react";
@@ -13,18 +14,21 @@ import type {
   HandoffPack,
   MemoryCategory,
   MemoryItem,
+  MemoryStatus,
   SourcePlatform,
   Workspace,
 } from "../shared/types/api";
 import { WorkspaceSidebar } from "../features/workspaces/WorkspaceSidebar";
+import { OverviewView } from "../features/overview/OverviewView";
 import { MemoryBoardView } from "../features/memory-board/MemoryBoardView";
 import { IngestView } from "../features/ingestion/IngestView";
 import { HandoffView } from "../features/handoff/HandoffView";
 import { ChatView } from "../features/chat/ChatView";
 
-type TabKey = "memory" | "ingest" | "handoff" | "chat";
+type TabKey = "overview" | "memory" | "ingest" | "handoff" | "chat";
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Kanban }> = [
+  { key: "overview", label: "Overview", icon: LayoutDashboard },
   { key: "memory", label: "Memory Board", icon: Kanban },
   { key: "ingest", label: "Ingest Chat", icon: FileInput },
   { key: "handoff", label: "Handoff Pack", icon: SendToBack },
@@ -34,7 +38,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Kanban }> = [
 export default function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<TabKey>("memory");
+  const [activeTab, setActiveTab] = useState<TabKey>("overview");
 
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [contributions, setContributions] = useState<Contribution[]>([]);
@@ -104,6 +108,7 @@ export default function App() {
     const created = await api.createWorkspace({ name, description });
     await loadWorkspaces();
     setActiveWorkspaceId(created.id);
+    setActiveTab("overview");
   }
 
   async function handleDeleteWorkspace(id: number) {
@@ -123,10 +128,24 @@ export default function App() {
     await loadWorkspaceData(activeWorkspaceId);
   }
 
-  async function handleTogglePin(item: MemoryItem) {
+  async function handleUpdateMemory(
+    id: number,
+    payload: Partial<{
+      category: MemoryCategory;
+      title: string;
+      content: string;
+      tags: string[];
+      status: MemoryStatus;
+      is_pinned: boolean;
+    }>
+  ) {
     if (activeWorkspaceId === null) return;
-    await api.updateMemory(item.id, { is_pinned: !item.is_pinned });
+    await api.updateMemory(id, payload);
     await loadWorkspaceData(activeWorkspaceId);
+  }
+
+  async function handleTogglePin(item: MemoryItem) {
+    await handleUpdateMemory(item.id, { is_pinned: !item.is_pinned });
   }
 
   async function handleDeleteMemory(id: number) {
@@ -172,7 +191,7 @@ export default function App() {
     return result;
   }
 
-  async function handleGenerateHandoff(query: string, topK: number) {
+  async function handleGenerateHandoff(query: string, topK = 8) {
     if (activeWorkspaceId === null) {
       throw new Error("Select or create a workspace first.");
     }
@@ -199,6 +218,8 @@ export default function App() {
     return result;
   }
 
+  const activeMemoryCount = memories.filter((m) => m.status === "active").length;
+
   return (
     <div className="flex h-screen overflow-hidden bg-[#F7F8F9] text-zinc-900">
       <WorkspaceSidebar
@@ -212,7 +233,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-5">
-          <div className="min-w-0">
+          <div className="min-w-0 pr-4">
             <h1 className="truncate text-[13.5px] font-semibold text-zinc-900">
               {activeWorkspace ? activeWorkspace.name : "ThreadBridge"}
             </h1>
@@ -224,7 +245,7 @@ export default function App() {
           </div>
 
           {activeWorkspace && (
-            <nav className="flex items-center gap-1">
+            <nav className="flex shrink-0 items-center gap-1">
               {TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.key;
@@ -240,7 +261,18 @@ export default function App() {
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
-                    {tab.label}
+                    <span>{tab.label}</span>
+                    {tab.key === "memory" && activeMemoryCount > 0 && (
+                      <span
+                        className={`rounded px-1 font-mono text-[10px] ${
+                          isActive
+                            ? "bg-zinc-700 text-zinc-100"
+                            : "bg-zinc-100 text-zinc-500"
+                        }`}
+                      >
+                        {activeMemoryCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -271,10 +303,24 @@ export default function App() {
             </div>
           ) : (
             <div className="mx-auto max-w-6xl">
+              {activeTab === "overview" && (
+                <OverviewView
+                  workspace={activeWorkspace}
+                  memories={memories}
+                  contributions={contributions}
+                  handoffs={handoffs}
+                  onNavigate={setActiveTab}
+                  onQuickHandoff={(q) => handleGenerateHandoff(q, 6)}
+                  onMarkTaskResolved={(task) =>
+                    handleUpdateMemory(task.id, { status: "resolved" })
+                  }
+                />
+              )}
               {activeTab === "memory" && (
                 <MemoryBoardView
                   memories={memories}
                   onCreateMemory={handleCreateMemory}
+                  onUpdateMemory={handleUpdateMemory}
                   onTogglePin={handleTogglePin}
                   onDeleteMemory={handleDeleteMemory}
                   onRestoreConflict={handleRestoreConflict}
@@ -285,6 +331,7 @@ export default function App() {
                   contributions={contributions}
                   onIngestText={handleIngestText}
                   onUploadFile={handleUploadFile}
+                  onOpenMemoryBoard={() => setActiveTab("memory")}
                 />
               )}
               {activeTab === "handoff" && (
