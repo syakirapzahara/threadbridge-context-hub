@@ -5,7 +5,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.database import init_db
-from app.routers import health_router, workspaces_router
+from app.routers import (
+    chat_router,
+    contributions_router,
+    export_router,
+    handoff_router,
+    health_router,
+    memories_router,
+    workspaces_router,
+)
 
 
 @asynccontextmanager
@@ -30,8 +38,16 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    application.include_router(health_router, prefix=settings.api_v1_prefix)
-    application.include_router(workspaces_router, prefix=settings.api_v1_prefix)
+    for router in (
+        health_router,
+        workspaces_router,
+        contributions_router,
+        memories_router,
+        handoff_router,
+        export_router,
+        chat_router,
+    ):
+        application.include_router(router, prefix=settings.api_v1_prefix)
 
     return application
 
