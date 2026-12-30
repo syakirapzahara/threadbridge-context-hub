@@ -1,10 +1,12 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.core.database import init_db
+from app.core.database import SessionLocal, init_db
+from app.core.seed import seed_if_empty
 from app.routers import (
     chat_router,
     contributions_router,
@@ -19,6 +21,12 @@ from app.routers import (
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    if settings.auto_seed and "PYTEST_CURRENT_TEST" not in os.environ:
+        db = SessionLocal()
+        try:
+            seed_if_empty(db)
+        finally:
+            db.close()
     yield
 
 
